@@ -1,0 +1,8 @@
+{
+  "rules": {
+    "estoque": {
+      ".read": true,
+      ".write": "auth != null && auth.uid === 'VUzCR0MMGyZkoJo7tzV6UJARgcF3'"
+    }
+  }
+}
