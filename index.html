@@ -183,13 +183,21 @@
         <button id="close-modal" type="button" aria-label="Fechar" class="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-[#332E28] bg-[#141210] text-xl font-bold text-[#FAF7F2] hover:border-[#FCA311] hover:text-[#FCA311]">×</button>
       </div>
       <div class="max-h-[65vh] overflow-y-auto px-5 py-4">
-        <fieldset>
+        <fieldset id="extras-fieldset">
           <legend class="font-display text-lg font-bold text-[#FAF7F2]">Quer adicionar extras?</legend>
           <p class="mb-3 text-sm text-[#A8A29E]">Opcional · escolha quantos quiser</p>
           <div id="extras-list" class="space-y-2"></div>
         </fieldset>
+        <fieldset id="drink-flavor-fieldset" class="hidden">
+          <legend class="font-display text-lg font-bold text-[#FAF7F2]">Escolha o sabor</legend>
+          <p class="mb-3 text-sm text-[#A8A29E]">Selecione uma opção</p>
+          <div id="drink-flavors-list" class="space-y-2"></div>
+          <label id="custom-flavor-field" class="mt-3 hidden block text-sm font-semibold text-[#FAF7F2]">Qual sabor você prefere?
+            <input name="customFlavor" maxlength="80" class="mt-1.5 min-h-12 w-full rounded-lg border border-[#332E28] bg-[#141210] px-3 text-base font-normal text-[#FAF7F2] outline-none focus:border-[#FCA311] focus:ring-1 focus:ring-[#FCA311]" placeholder="Digite o sabor desejado">
+          </label>
+        </fieldset>
         <label class="mt-5 block text-sm font-semibold text-[#FAF7F2]">Observação do pedido <span class="font-normal text-[#A8A29E]">(opcional)</span>
-          <textarea name="notes" rows="3" maxlength="180" class="mt-1.5 w-full rounded-lg border border-[#332E28] bg-[#141210] px-3 py-2 text-base font-normal text-[#FAF7F2] outline-none focus:border-[#FCA311] focus:ring-1 focus:ring-[#FCA311]" placeholder="Ex.: sem cebola, bem passado..."></textarea>
+          <textarea id="order-notes" name="notes" rows="3" maxlength="180" class="mt-1.5 w-full rounded-lg border border-[#332E28] bg-[#141210] px-3 py-2 text-base font-normal text-[#FAF7F2] outline-none focus:border-[#FCA311] focus:ring-1 focus:ring-[#FCA311]" placeholder="Ex.: sem cebola, bem passado..."></textarea>
         </label>
         <label class="mt-4 block text-sm font-semibold text-[#FAF7F2]">Quantidade
           <input name="quantity" type="number" min="1" max="20" value="1" required class="mt-1.5 min-h-12 w-28 rounded-lg border border-[#332E28] bg-[#141210] px-3 text-base text-[#FAF7F2] outline-none focus:border-[#FCA311] focus:ring-1 focus:ring-[#FCA311]">

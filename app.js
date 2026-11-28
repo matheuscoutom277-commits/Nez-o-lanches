@@ -11,6 +11,10 @@ const EXTRAS = [
   { name: "Cheddar", price: 3 },
   { name: "Maionese Caseira Extra", price: 0 }
 ];
+const DRINK_FLAVORS = {
+  "refri-lata": ["Coca-Cola Normal", "Coca-Cola Zero", "Guaraná Antarctica", "Fanta Laranja", "Sprite"],
+  suco: ["Laranja (Natural)", "Limonada", "Uva", "Maracujá"]
+};
 const PRODUCTS = [
   { id: "x-burguer", name: "X-Burguer", category: "Lanches", description: "Pão, hambúrguer, queijo, alface, tomate e maionese.", price: 18, imagem: "https://images.unsplash.com/photo-1568901346375-23c9450c58cd?auto=format&fit=crop&w=800&q=80", badge: "Mais pedido" },
   { id: "x-salada", name: "X-Salada", category: "Lanches", description: "Pão, hambúrguer, queijo, alface, tomate e maionese.", price: 20, imagem: "https://images.unsplash.com/photo-1571091718767-18b5b1457add?auto=format&fit=crop&w=800&q=80" },
@@ -143,23 +147,48 @@ function openProductModal(product) {
   document.querySelector("#modal-title").textContent = product.name;
   document.querySelector("#modal-description").textContent = product.description;
   const extrasList = document.querySelector("#extras-list");
+  const drinkFlavorsList = document.querySelector("#drink-flavors-list");
+  const isDrink = product.category === "Bebidas";
+  document.querySelector("#order-notes").placeholder = isDrink
+    ? "Ex.: com gelo e limão, bem gelada..."
+    : "Ex.: sem cebola, bem passado...";
   extrasList.replaceChildren();
+  drinkFlavorsList.replaceChildren();
+  document.querySelector("#extras-fieldset").classList.toggle("hidden", isDrink);
+  document.querySelector("#drink-flavor-fieldset").classList.toggle("hidden", !isDrink);
 
-  EXTRAS.forEach((extra, index) => {
-    const label = makeElement("label", "flex min-h-12 cursor-pointer items-center justify-between gap-3 rounded-lg border border-[#332E28] bg-[#141210] px-3 py-2 transition-colors hover:border-[#FCA311]");
-    const text = makeElement("span", "text-sm font-semibold text-[#FAF7F2]", extra.name);
-    const price = makeElement("span", "ml-auto text-sm font-bold text-[#FCA311]", extra.price === 0 ? "Grátis" : `+ ${money.format(extra.price)}`);
-    const checkbox = document.createElement("input");
-    checkbox.type = "checkbox";
-    checkbox.name = "extra";
-    checkbox.value = String(index);
-    checkbox.className = "h-5 w-5 accent-[#FCA311]";
-    checkbox.addEventListener("change", updateModalTotal);
-    label.append(text, price, checkbox);
-    extrasList.append(label);
-  });
+  if (isDrink) {
+    const flavors = [...DRINK_FLAVORS[product.id], "Outro", "Sem preferência"];
+    flavors.forEach((flavor) => {
+      const label = makeElement("label", "flex min-h-12 cursor-pointer items-center gap-3 rounded-lg border border-[#332E28] bg-[#141210] px-3 py-2 transition-colors hover:border-[#FCA311]");
+      const radio = document.createElement("input");
+      radio.type = "radio";
+      radio.name = "drinkFlavor";
+      radio.value = flavor;
+      radio.required = true;
+      radio.className = "h-5 w-5 accent-[#FCA311]";
+      radio.addEventListener("change", updateCustomFlavorField);
+      label.append(radio, makeElement("span", "text-sm font-semibold text-[#FAF7F2]", flavor));
+      drinkFlavorsList.append(label);
+    });
+  } else {
+    EXTRAS.forEach((extra, index) => {
+      const label = makeElement("label", "flex min-h-12 cursor-pointer items-center justify-between gap-3 rounded-lg border border-[#332E28] bg-[#141210] px-3 py-2 transition-colors hover:border-[#FCA311]");
+      const text = makeElement("span", "text-sm font-semibold text-[#FAF7F2]", extra.name);
+      const price = makeElement("span", "ml-auto text-sm font-bold text-[#FCA311]", extra.price === 0 ? "Grátis" : `+ ${money.format(extra.price)}`);
+      const checkbox = document.createElement("input");
+      checkbox.type = "checkbox";
+      checkbox.name = "extra";
+      checkbox.value = String(index);
+      checkbox.className = "h-5 w-5 accent-[#FCA311]";
+      checkbox.addEventListener("change", updateModalTotal);
+      label.append(text, price, checkbox);
+      extrasList.append(label);
+    });
+  }
 
   customizeForm.reset();
+  updateCustomFlavorField();
   customizeForm.elements.quantity.value = "1";
   updateModalTotal();
   modal.showModal();
@@ -169,6 +198,23 @@ function openProductModal(product) {
 function getChosenExtras() {
   return Array.from(customizeForm.querySelectorAll('input[name="extra"]:checked'))
     .map((input) => EXTRAS[Number(input.value)]);
+}
+
+function getChosenDrinkFlavor() {
+  const selectedFlavor = customizeForm.querySelector('input[name="drinkFlavor"]:checked');
+  if (!selectedFlavor) return "";
+  return selectedFlavor.value === "Outro"
+    ? customizeForm.elements.customFlavor.value.trim()
+    : selectedFlavor.value;
+}
+
+function updateCustomFlavorField() {
+  const isOtherFlavor = customizeForm.querySelector('input[name="drinkFlavor"]:checked')?.value === "Outro";
+  const customFlavor = customizeForm.elements.customFlavor;
+  document.querySelector("#custom-flavor-field").classList.toggle("hidden", !isOtherFlavor);
+  customFlavor.required = isOtherFlavor;
+  if (!isOtherFlavor) customFlavor.value = "";
+  customFlavor.setCustomValidity(isOtherFlavor && !customFlavor.value.trim() ? "Informe o sabor desejado." : "");
 }
 
 function updateModalTotal() {
@@ -202,6 +248,7 @@ function renderCart() {
         : null;
       details.append(heading);
       if (extras) details.append(extras);
+      if (item.flavor) details.append(makeElement("p", "mt-1 text-xs text-[#A8A29E]", `Sabor: ${item.flavor}`));
       if (item.notes) details.append(makeElement("p", "mt-1 text-xs text-[#A8A29E]", `Obs.: ${item.notes}`));
 
       const unitPrice = item.product.price + item.extras.reduce((sum, extra) => sum + extra.price, 0);
@@ -293,6 +340,7 @@ function buildOrderMessage(form) {
       });
       lines.push(`  *Adicionais:* ${extras.join(", ")}`);
     }
+    if (item.flavor) lines.push(`  *Bebida:* ${cleanText(item.product.name)} - ${cleanText(item.flavor)}`);
     if (item.notes) lines.push(`  *Obs:* ${cleanText(item.notes)}`);
     return lines;
   });
@@ -323,6 +371,9 @@ function buildOrderMessage(form) {
 
 customizeForm.addEventListener("input", (event) => {
   if (event.target.name === "quantity") updateModalTotal();
+  if (event.target.name === "customFlavor") {
+    event.target.setCustomValidity(event.target.value.trim() ? "" : "Informe o sabor desejado.");
+  }
 });
 customizeForm.addEventListener("submit", (event) => {
   event.preventDefault();
@@ -337,6 +388,7 @@ customizeForm.addEventListener("submit", (event) => {
   cart.push({
     product: selectedProduct,
     extras: getChosenExtras(),
+    flavor: selectedProduct.category === "Bebidas" ? getChosenDrinkFlavor() : "",
     notes: customizeForm.elements.notes.value.trim(),
     quantity
   });
