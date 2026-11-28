@@ -1,8 +1,12 @@
 "use strict";
 
+import { FIREBASE_API_KEY, FIREBASE_URL } from "./config.js";
+
 const WHATSAPP_NUMBER = "5514997220907";
 const BUSINESS_NAME = "Lanches Do Nezão";
 const DELIVERY_FEE = 5;
+const STOCK_URL = `${FIREBASE_URL.replace(/\/+$/, "")}/estoque.json`;
+const FIREBASE_AUTH_URL = `https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=${FIREBASE_API_KEY}`;
 const FALLBACK_IMAGE = "https://images.unsplash.com/photo-1568901346375-23c9450c58cd?auto=format&fit=crop&w=800&q=80";
 const CATEGORIES = ["Todos", "Lanches", "Pastéis", "Porções", "Bebidas"];
 const EXTRAS = [
@@ -12,8 +16,19 @@ const EXTRAS = [
   { name: "Maionese Caseira Extra", price: 0 }
 ];
 const DRINK_FLAVORS = {
-  "refri-lata": ["Coca-Cola Normal", "Coca-Cola Zero", "Guaraná Antarctica", "Fanta Laranja", "Sprite"],
-  suco: ["Laranja (Natural)", "Limonada", "Uva", "Maracujá"]
+  "refri-lata": [
+    { nome: "Coca-Cola Normal", disponivel: true },
+    { nome: "Coca-Cola Zero", disponivel: true },
+    { nome: "Guaraná Antártica", disponivel: true },
+    { nome: "Fanta Laranja", disponivel: false },
+    { nome: "Sprite", disponivel: true }
+  ],
+  suco: [
+    { nome: "Laranja (Natural)", disponivel: true },
+    { nome: "Limonada", disponivel: true },
+    { nome: "Uva", disponivel: true },
+    { nome: "Maracujá", disponivel: true }
+  ]
 };
 const PRODUCTS = [
   { id: "x-burguer", name: "X-Burguer", category: "Lanches", description: "Pão, hambúrguer, queijo, alface, tomate e maionese.", price: 18, imagem: "https://images.unsplash.com/photo-1568901346375-23c9450c58cd?auto=format&fit=crop&w=800&q=80", badge: "Mais pedido" },
@@ -28,6 +43,14 @@ const PRODUCTS = [
   { id: "refri-lata", name: "Refrigerante Lata", category: "Bebidas", description: "Lata 350 ml · consulte os sabores disponíveis.", price: 6, imagem: "https://images.unsplash.com/photo-1527960471264-932f39eb5846?auto=format&fit=crop&w=800&q=80" },
   { id: "suco", name: "Suco", category: "Bebidas", description: "Suco gelado · consulte os sabores disponíveis.", price: 8, imagem: "https://images.unsplash.com/photo-1600271886742-f049cd451bba?auto=format&fit=crop&w=800&q=80" }
 ];
+const ITEM_AVAILABILITY = Object.fromEntries(PRODUCTS.map((product) => [product.id, true]));
+const DEFAULT_ITEM_AVAILABILITY = { ...ITEM_AVAILABILITY };
+const DEFAULT_DRINK_AVAILABILITY = Object.fromEntries(
+  Object.entries(DRINK_FLAVORS).map(([productId, flavors]) => [
+    productId,
+    Object.fromEntries(flavors.map((flavor) => [flavor.nome, flavor.disponivel]))
+  ])
+);
 
 const money = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" });
 const menuGrid = document.querySelector("#menu-grid");
@@ -40,6 +63,133 @@ const mobileCartBar = document.querySelector("#mobile-cart-bar");
 const cart = [];
 let selectedCategory = "Todos";
 let selectedProduct = null;
+let stockRefreshInProgress = false;
+let stockSaveInProgress = false;
+let stockRevision = 0;
+let firebaseIdToken = "";
+
+function isRecord(value) {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
+function applyStockAvailability(stock) {
+  if (stock !== null && !isRecord(stock)) {
+    throw new TypeError("Formato de estoque recebido do Firebase inválido.");
+  }
+
+  Object.assign(ITEM_AVAILABILITY, DEFAULT_ITEM_AVAILABILITY);
+  Object.entries(DRINK_FLAVORS).forEach(([productId, flavors]) => {
+    flavors.forEach((flavor) => {
+      flavor.disponivel = DEFAULT_DRINK_AVAILABILITY[productId][flavor.nome];
+    });
+  });
+  if (stock === null) return;
+
+  if (stock.flavors !== undefined) {
+    if (!isRecord(stock.flavors)) throw new TypeError("Formato de sabores recebido do Firebase inválido.");
+    Object.entries(DRINK_FLAVORS).forEach(([productId, flavors]) => {
+      const savedFlavors = stock.flavors[productId];
+      if (savedFlavors === undefined) return;
+      if (!isRecord(savedFlavors)) throw new TypeError(`Formato de sabores inválido para ${productId}.`);
+      flavors.forEach((flavor) => {
+        const savedStatus = savedFlavors[flavor.nome]
+          ?? (flavor.nome === "Guaraná Antártica" ? savedFlavors["Guaraná Antarctica"] : undefined);
+        if (typeof savedStatus === "boolean") {
+          flavor.disponivel = savedStatus;
+        }
+      });
+    });
+  }
+
+  if (stock.items !== undefined) {
+    if (!isRecord(stock.items)) throw new TypeError("Formato de itens recebido do Firebase inválido.");
+    Object.keys(ITEM_AVAILABILITY).forEach((productId) => {
+      if (typeof stock.items[productId] === "boolean") {
+        ITEM_AVAILABILITY[productId] = stock.items[productId];
+      }
+    });
+  }
+}
+
+function getStockAvailability() {
+  return {
+    items: { ...ITEM_AVAILABILITY },
+    flavors: Object.fromEntries(
+      Object.entries(DRINK_FLAVORS).map(([productId, flavors]) => [
+        productId,
+        Object.fromEntries(flavors.map((flavor) => [flavor.nome, flavor.disponivel]))
+      ])
+    )
+  };
+}
+
+function refreshStockViews() {
+  renderProducts();
+  if (!modal.open || selectedProduct?.category !== "Bebidas") return;
+
+  const selectedFlavor = customizeForm.querySelector('input[name="drinkFlavor"]:checked')?.value;
+  renderDrinkFlavors(selectedProduct.id);
+  if (selectedFlavor) {
+    const stillAvailable = DRINK_FLAVORS[selectedProduct.id].some(
+      (flavor) => flavor.nome === selectedFlavor && flavor.disponivel
+    );
+    if (stillAvailable || selectedFlavor === "Outro" || selectedFlavor === "Sem preferência") {
+      const radio = Array.from(customizeForm.querySelectorAll('input[name="drinkFlavor"]'))
+        .find((input) => input.value === selectedFlavor);
+      if (radio) radio.checked = true;
+    }
+  }
+  updateCustomFlavorField();
+}
+
+async function loadStockAvailability() {
+  if (stockRefreshInProgress || stockSaveInProgress) return;
+  stockRefreshInProgress = true;
+  const requestedRevision = stockRevision;
+  try {
+    const response = await fetch(STOCK_URL, { cache: "no-store" });
+    if (!response.ok) throw new Error(`Firebase respondeu com HTTP ${response.status}.`);
+    const stock = await response.json();
+    if (requestedRevision !== stockRevision) return;
+    applyStockAvailability(stock);
+    refreshStockViews();
+    if (stockManagerPanel && stockManagerModal.open && !stockManagerPanel.classList.contains("hidden")) {
+      renderStockManager();
+    }
+  } catch (error) {
+    console.warn("Não foi possível atualizar o estoque do Firebase; mantendo os valores atuais.", error);
+  } finally {
+    stockRefreshInProgress = false;
+  }
+}
+
+async function saveStockAvailability() {
+  stockRevision += 1;
+  stockSaveInProgress = true;
+  try {
+    if (!firebaseIdToken) throw new Error("Faça login novamente para salvar o estoque.");
+    const response = await fetch(`${STOCK_URL}?auth=${encodeURIComponent(firebaseIdToken)}`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(getStockAvailability())
+    });
+    if (response.status === 401) {
+      firebaseIdToken = "";
+      const error = new Error("Sessão expirada. Faça login novamente.");
+      error.status = 401;
+      throw error;
+    }
+    if (response.status === 403) {
+      const error = new Error("Acesso negado pelo Firebase. Confira se sua conta tem permissão para alterar o estoque.");
+      error.status = 403;
+      throw error;
+    }
+    if (!response.ok) throw new Error(`Firebase respondeu com HTTP ${response.status}.`);
+    await response.json();
+  } finally {
+    stockSaveInProgress = false;
+  }
+}
 
 function makeElement(tag, className, text) {
   const element = document.createElement(tag);
@@ -113,12 +263,16 @@ function renderProducts() {
   }
 
   visibleProducts.forEach((product) => {
-    const card = makeElement("article", "group flex min-h-80 flex-col overflow-hidden rounded-2xl border border-[#332E28] bg-[#1F1C18] shadow-[0_12px_30px_rgba(0,0,0,0.22)]");
+    const available = ITEM_AVAILABILITY[product.id];
+    const card = makeElement("article", `group flex min-h-80 flex-col overflow-hidden rounded-2xl border border-[#332E28] bg-[#1F1C18] shadow-[0_12px_30px_rgba(0,0,0,0.22)] ${available ? "" : "opacity-70"}`);
     const imageContainer = makeElement("div", "relative h-44 overflow-hidden bg-[#141210]");
     imageContainer.append(makeProductImage(product, "h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"));
     if (product.badge) {
       const badge = makeElement("span", "absolute right-3 top-3 rounded-md border border-[#332E28] bg-[#E63946] px-2.5 py-1 text-xs font-bold uppercase tracking-wide text-[#FAF7F2]", product.badge);
       imageContainer.append(badge);
+    }
+    if (!available) {
+      imageContainer.append(makeElement("span", "absolute bottom-3 left-3 rounded-md border border-[#E63946] bg-[#141210]/90 px-2.5 py-1 text-xs font-bold uppercase tracking-wide text-[#E63946]", "Esgotado"));
     }
 
     const content = makeElement("div", "flex flex-1 flex-col p-4");
@@ -126,11 +280,12 @@ function renderProducts() {
     const description = makeElement("p", "mt-1 flex-1 text-sm leading-6 text-[#A8A29E]", product.description);
     const bottom = makeElement("div", "mt-4 flex items-center justify-between gap-3");
     const price = makeElement("p", "font-display text-xl font-bold text-[#FCA311]", money.format(product.price));
-    const addButton = makeElement("button", "min-h-11 rounded-lg border border-[#332E28] bg-[#E63946] px-4 text-sm font-bold text-[#FAF7F2] transition-all hover:bg-[#C92F3B] active:scale-[0.98]");
+    const addButton = makeElement("button", `min-h-11 rounded-lg border border-[#332E28] px-4 text-sm font-bold text-[#FAF7F2] transition-all ${available ? "bg-[#E63946] hover:bg-[#C92F3B] active:scale-[0.98]" : "cursor-not-allowed bg-[#332E28] opacity-60"}`);
     addButton.type = "button";
-    addButton.textContent = "Personalizar +";
-    addButton.setAttribute("aria-label", `Personalizar e adicionar ${product.name}`);
-    addButton.addEventListener("click", () => openProductModal(product));
+    addButton.textContent = available ? "Personalizar +" : "Esgotado hoje";
+    addButton.disabled = !available;
+    addButton.setAttribute("aria-label", available ? `Personalizar e adicionar ${product.name}` : `${product.name}: esgotado hoje`);
+    if (available) addButton.addEventListener("click", () => openProductModal(product));
     bottom.append(price, addButton);
     content.append(title, description, bottom);
     card.append(imageContainer, content);
@@ -139,6 +294,7 @@ function renderProducts() {
 }
 
 function openProductModal(product) {
+  if (!ITEM_AVAILABILITY[product.id]) return;
   selectedProduct = product;
   const modalImage = document.querySelector("#modal-image");
   modalImage.src = product.imagem;
@@ -158,19 +314,7 @@ function openProductModal(product) {
   document.querySelector("#drink-flavor-fieldset").classList.toggle("hidden", !isDrink);
 
   if (isDrink) {
-    const flavors = [...DRINK_FLAVORS[product.id], "Outro", "Sem preferência"];
-    flavors.forEach((flavor) => {
-      const label = makeElement("label", "flex min-h-12 cursor-pointer items-center gap-3 rounded-lg border border-[#332E28] bg-[#141210] px-3 py-2 transition-colors hover:border-[#FCA311]");
-      const radio = document.createElement("input");
-      radio.type = "radio";
-      radio.name = "drinkFlavor";
-      radio.value = flavor;
-      radio.required = true;
-      radio.className = "h-5 w-5 accent-[#FCA311]";
-      radio.addEventListener("change", updateCustomFlavorField);
-      label.append(radio, makeElement("span", "text-sm font-semibold text-[#FAF7F2]", flavor));
-      drinkFlavorsList.append(label);
-    });
+    renderDrinkFlavors(product.id);
   } else {
     EXTRAS.forEach((extra, index) => {
       const label = makeElement("label", "flex min-h-12 cursor-pointer items-center justify-between gap-3 rounded-lg border border-[#332E28] bg-[#141210] px-3 py-2 transition-colors hover:border-[#FCA311]");
@@ -193,6 +337,120 @@ function openProductModal(product) {
   updateModalTotal();
   modal.showModal();
   document.querySelector("#close-modal").focus();
+}
+
+function renderDrinkFlavors(productId) {
+  const drinkFlavorsList = document.querySelector("#drink-flavors-list");
+  const flavors = DRINK_FLAVORS[productId];
+  const hasUnavailableFlavors = flavors.some((flavor) => !flavor.disponivel);
+  const notice = document.querySelector("#unavailable-flavors-notice");
+  notice.classList.toggle("hidden", !hasUnavailableFlavors);
+  drinkFlavorsList.replaceChildren();
+
+  [...flavors, { nome: "Outro" }, { nome: "Sem preferência" }].forEach((flavor) => {
+    const available = flavor.disponivel !== false;
+    const label = makeElement(
+      "label",
+      `flex min-h-12 items-center gap-3 rounded-lg border border-[#332E28] bg-[#141210] px-3 py-2 transition-colors ${available ? "cursor-pointer hover:border-[#FCA311]" : "cursor-not-allowed opacity-50"}`
+    );
+    const radio = document.createElement("input");
+    radio.type = "radio";
+    radio.name = "drinkFlavor";
+    radio.value = flavor.nome;
+    radio.required = true;
+    radio.disabled = !available;
+    radio.className = "h-5 w-5 accent-[#FCA311]";
+    radio.addEventListener("change", updateCustomFlavorField);
+    const nameClass = available
+      ? "text-sm font-semibold text-[#FAF7F2]"
+      : "text-sm font-semibold text-[#A8A29E] line-through";
+    label.append(radio, makeElement("span", nameClass, flavor.nome));
+    if (!available) {
+      label.append(makeElement("span", "ml-auto rounded border border-[#E63946] px-2 py-0.5 text-[10px] font-bold tracking-wide text-[#E63946]", "ESGOTADO"));
+    }
+    drinkFlavorsList.append(label);
+  });
+}
+
+function renderStockManager() {
+  const stockList = document.querySelector("#stock-manager-list");
+  stockList.replaceChildren();
+  const drinkNames = {
+    "refri-lata": "Refrigerante Lata",
+    suco: "Suco"
+  };
+
+  const itemsGroup = makeElement("fieldset", "space-y-2");
+  itemsGroup.append(makeElement("legend", "mb-2 font-display text-lg font-bold text-[#FAF7F2]", "Itens do cardápio"));
+  PRODUCTS.forEach((product) => {
+    const available = ITEM_AVAILABILITY[product.id];
+    const label = makeElement("label", "flex min-h-12 cursor-pointer items-center justify-between gap-3 rounded-lg border border-[#332E28] bg-[#141210] px-3 py-2");
+    const name = makeElement("span", "text-sm font-semibold text-[#FAF7F2]", product.name);
+    const control = makeElement("span", "flex items-center gap-2 text-xs font-bold uppercase tracking-wide");
+    const status = makeElement("span", available ? "text-[#2A9D8F]" : "text-[#E63946]", available ? "Disponível" : "Esgotado");
+    const checkbox = document.createElement("input");
+    checkbox.type = "checkbox";
+    checkbox.checked = available;
+    checkbox.disabled = stockSaveInProgress;
+    checkbox.className = "h-5 w-5 accent-[#FCA311]";
+    checkbox.setAttribute("aria-label", `${product.name}: ${available ? "disponível" : "esgotado"}`);
+    checkbox.addEventListener("change", () => updateStockStatus(ITEM_AVAILABILITY, product.id, checkbox.checked));
+    control.append(status, checkbox);
+    label.append(name, control);
+    itemsGroup.append(label);
+  });
+  stockList.append(itemsGroup);
+
+  Object.entries(DRINK_FLAVORS).forEach(([productId, flavors]) => {
+    const group = makeElement("fieldset", "space-y-2");
+    group.append(makeElement("legend", "mb-2 font-display text-lg font-bold text-[#FAF7F2]", drinkNames[productId]));
+    flavors.forEach((flavor) => {
+      const label = makeElement("label", "flex min-h-12 cursor-pointer items-center justify-between gap-3 rounded-lg border border-[#332E28] bg-[#141210] px-3 py-2");
+      const name = makeElement("span", "text-sm font-semibold text-[#FAF7F2]", flavor.nome);
+      const control = makeElement("span", "flex items-center gap-2 text-xs font-bold uppercase tracking-wide");
+      const status = makeElement("span", flavor.disponivel ? "text-[#2A9D8F]" : "text-[#E63946]", flavor.disponivel ? "Disponível" : "Esgotado");
+      const checkbox = document.createElement("input");
+      checkbox.type = "checkbox";
+      checkbox.checked = flavor.disponivel;
+      checkbox.disabled = stockSaveInProgress;
+      checkbox.className = "h-5 w-5 accent-[#FCA311]";
+      checkbox.setAttribute("aria-label", `${flavor.nome}: ${flavor.disponivel ? "disponível" : "esgotado"}`);
+      checkbox.addEventListener("change", () => updateStockStatus(flavor, "disponivel", checkbox.checked));
+      control.append(status, checkbox);
+      label.append(name, control);
+      group.append(label);
+    });
+    stockList.append(group);
+  });
+}
+
+async function updateStockStatus(target, key, available) {
+  const previousStatus = target[key];
+  target[key] = available;
+  refreshStockViews();
+  const saveRequest = saveStockAvailability();
+  renderStockManager();
+  try {
+    await saveRequest;
+  } catch (error) {
+    target[key] = previousStatus;
+    console.error("Não foi possível salvar o estoque no Firebase.", error);
+    if (error.status === 401) {
+      stockManagerPanel.classList.add("hidden");
+      managerAccessForm.classList.remove("hidden");
+      managerAccessForm.reset();
+      const loginError = document.querySelector("#manager-login-error");
+      loginError.textContent = error.message;
+      loginError.classList.remove("hidden");
+      document.querySelector("#manager-email").focus();
+    } else if (error.status === 403) {
+      window.alert(error.message);
+    } else {
+      window.alert("Não foi possível salvar a alteração no estoque. Verifique a conexão e tente novamente.");
+    }
+  }
+  refreshStockViews();
+  renderStockManager();
 }
 
 function getChosenExtras() {
@@ -378,6 +636,12 @@ customizeForm.addEventListener("input", (event) => {
 customizeForm.addEventListener("submit", (event) => {
   event.preventDefault();
   if (!selectedProduct || !customizeForm.reportValidity()) return;
+  if (!ITEM_AVAILABILITY[selectedProduct.id]) {
+    modal.close();
+    window.alert("Este item acabou de esgotar. Escolha outro item do cardápio.");
+    refreshStockViews();
+    return;
+  }
   const quantity = Number(customizeForm.elements.quantity.value);
   if (!Number.isInteger(quantity) || quantity < 1 || quantity > 20) {
     customizeForm.elements.quantity.setCustomValidity("Escolha uma quantidade entre 1 e 20.");
@@ -401,6 +665,107 @@ document.querySelector("#close-modal").addEventListener("click", () => modal.clo
 modal.addEventListener("click", (event) => {
   if (event.target === modal) modal.close();
 });
+const stockManagerModal = document.querySelector("#stock-manager-modal");
+const managerAccessForm = document.querySelector("#manager-access-form");
+const stockManagerPanel = document.querySelector("#stock-manager-panel");
+const stockManagerButton = document.querySelector("#open-stock-manager");
+stockManagerButton.addEventListener("click", () => {
+  firebaseIdToken = "";
+  managerAccessForm.reset();
+  managerAccessForm.classList.remove("hidden");
+  stockManagerPanel.classList.add("hidden");
+  document.querySelector("#manager-login-error").classList.add("hidden");
+  stockManagerModal.showModal();
+  document.querySelector("#manager-email").focus();
+});
+function revealStockManager(openPasswordModal = false) {
+  stockManagerButton.classList.remove("hidden");
+  if (openPasswordModal) stockManagerButton.click();
+}
+
+if (new URLSearchParams(window.location.search).get("admin") === "1") {
+  revealStockManager();
+}
+
+const businessTitle = document.querySelector("#business-title");
+let titleClickCount = 0;
+let titleClickResetTimer;
+businessTitle.addEventListener("click", () => {
+  titleClickCount += 1;
+  window.clearTimeout(titleClickResetTimer);
+  if (titleClickCount >= 5) {
+    titleClickCount = 0;
+    revealStockManager(true);
+    return;
+  }
+  titleClickResetTimer = window.setTimeout(() => {
+    titleClickCount = 0;
+  }, 2_500);
+});
+managerAccessForm.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const email = document.querySelector("#manager-email");
+  const password = document.querySelector("#manager-password");
+  const submitButton = managerAccessForm.querySelector('button[type="submit"]');
+  const loginError = document.querySelector("#manager-login-error");
+  loginError.classList.add("hidden");
+  submitButton.disabled = true;
+
+  try {
+    const response = await fetch(FIREBASE_AUTH_URL, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        email: email.value.trim(),
+        password: password.value,
+        returnSecureToken: true
+      })
+    });
+    const result = await response.json();
+    if (!response.ok || !result.idToken) {
+      const authError = result.error?.message;
+      const error = new Error(
+        ["EMAIL_NOT_FOUND", "INVALID_PASSWORD", "INVALID_LOGIN_CREDENTIALS", "USER_DISABLED"].includes(authError)
+          ? "E-mail ou senha incorretos."
+          : "Não foi possível autenticar. Verifique a conexão e tente novamente."
+      );
+      throw error;
+    }
+
+    firebaseIdToken = result.idToken;
+    managerAccessForm.classList.add("hidden");
+    stockManagerPanel.classList.remove("hidden");
+    renderStockManager();
+    document.querySelector("#close-stock-manager").focus();
+  } catch (error) {
+    console.warn("Não foi possível autenticar o gerente no Firebase.", error);
+    loginError.textContent = ["E-mail ou senha incorretos.", "Não foi possível autenticar. Verifique a conexão e tente novamente."]
+      .includes(error.message)
+      ? error.message
+      : "Não foi possível autenticar. Verifique a conexão e tente novamente.";
+    loginError.classList.remove("hidden");
+  } finally {
+    submitButton.disabled = false;
+  }
+});
+document.querySelector("#close-stock-manager").addEventListener("click", () => stockManagerModal.close());
+document.querySelector("#lock-stock-manager").addEventListener("click", () => {
+  firebaseIdToken = "";
+  stockManagerPanel.classList.add("hidden");
+  managerAccessForm.classList.remove("hidden");
+  managerAccessForm.reset();
+  document.querySelector("#manager-login-error").classList.add("hidden");
+  document.querySelector("#manager-email").focus();
+});
+stockManagerModal.addEventListener("click", (event) => {
+  if (event.target === stockManagerModal) stockManagerModal.close();
+});
+stockManagerModal.addEventListener("close", () => {
+  firebaseIdToken = "";
+  stockManagerPanel.classList.add("hidden");
+  managerAccessForm.classList.remove("hidden");
+  managerAccessForm.reset();
+});
 menuSearch.addEventListener("input", renderProducts);
 document.querySelectorAll('input[name="fulfillment"]').forEach((input) => input.addEventListener("change", updateFulfillmentFields));
 document.querySelectorAll('input[name="payment"]').forEach((input) => input.addEventListener("change", updatePaymentFields));
@@ -423,4 +788,6 @@ renderCart();
 updateFulfillmentFields();
 updatePaymentFields();
 updateBusinessStatus();
+loadStockAvailability();
+window.setInterval(loadStockAvailability, 15_000);
 window.setInterval(updateBusinessStatus, 60_000);

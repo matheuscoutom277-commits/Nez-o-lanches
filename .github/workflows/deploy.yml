@@ -1,0 +1,66 @@
+name: Deploy to GitHub Pages
+
+on:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: github-pages
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Configure GitHub Pages
+        uses: actions/configure-pages@v5
+
+      - name: Generate Firebase client config
+        env:
+          FIREBASE_API_KEY: ${{ secrets.FIREBASE_API_KEY }}
+          FIREBASE_URL: ${{ secrets.FIREBASE_URL }}
+        run: |
+          node <<'NODE'
+          const fs = require("node:fs");
+          const apiKey = process.env.FIREBASE_API_KEY;
+          const firebaseUrl = process.env.FIREBASE_URL;
+
+          if (!apiKey || !firebaseUrl) {
+            console.error("Set the FIREBASE_API_KEY and FIREBASE_URL repository secrets before deploying.");
+            process.exit(1);
+          }
+
+          const config = [
+            `export const FIREBASE_API_KEY = ${JSON.stringify(apiKey)};`,
+            `export const FIREBASE_URL = ${JSON.stringify(firebaseUrl)};`,
+            ""
+          ].join("\n");
+
+          fs.writeFileSync("config.js", config);
+          NODE
+
+      - name: Stage static site files
+        run: |
+          mkdir -p _site
+          cp index.html app.js config.js favicon.svg _site/
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
