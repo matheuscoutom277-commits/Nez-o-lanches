@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://matheuscoutom277-commits.github.io/Nez-o-lanches/sitemap.xml
