@@ -69,13 +69,87 @@
     button, a, input, textarea { -webkit-tap-highlight-color: transparent; }
     input::placeholder, textarea::placeholder { color: #A8A29E; opacity: 1; }
     dialog::backdrop { background: rgb(0 0 0 / 78%); }
+
+    /* ===== A11Y: Focus visível para navegação por teclado (WCAG 2.4.7) ===== */
+    :focus-visible {
+      outline: 2px solid #FCA311;
+      outline-offset: 2px;
+    }
+    button:focus-visible,
+    a:focus-visible,
+    input:focus-visible,
+    textarea:focus-visible,
+    [role="button"]:focus-visible,
+    [type="radio"]:focus-visible,
+    [type="checkbox"]:focus-visible {
+      outline: 2px solid #FCA311;
+      outline-offset: 2px;
+    }
+    /* Garante foco visível nos labels que funcionam como botões (radios customizados) */
+    label:focus-within {
+      outline: 2px solid #FCA311;
+      outline-offset: 2px;
+      border-radius: 0.5rem;
+    }
+
+    /* ===== A11Y: Link de pular conteúdo (WCAG 2.4.1) ===== */
+    .skip-link {
+      position: absolute;
+      left: -9999px;
+      top: auto;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      z-index: -9999;
+    }
+    .skip-link:focus {
+      position: fixed;
+      top: 1rem;
+      left: 1rem;
+      width: auto;
+      height: auto;
+      padding: 0.5rem 1rem;
+      background: #FCA311;
+      color: #141210;
+      font-weight: 700;
+      z-index: 9999;
+      outline: none;
+      text-decoration: underline;
+      border-radius: 0.375rem;
+    }
+
+    /* ===== A11Y: Utilitário sr-only para texto apenas leitores de tela ===== */
+    .sr-only {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      padding: 0;
+      margin: -1px;
+      overflow: hidden;
+      clip: rect(0, 0, 0, 0);
+      white-space: nowrap;
+      border-width: 0;
+    }
+
+    /* ===== A11Y: Contraste aprimorado de bordas e separadores (WCAG 1.4.11, mínimo 3:1) ===== */
+    .border-a11y,
+    .border-b-a11y,
+    .border-t-a11y {
+      border-color: #5C544A !important;
+    }
+    /* Texto secundário com contraste suficiente sobre fundo escuro (mínimo 4.5:1) */
+    .text-muted-a11y {
+      color: #C9C2BA !important;
+    }
+
     @media (max-width: 639px) {
       body.has-mobile-cart { padding-bottom: 6rem; }
     }
   </style>
 </head>
 <body class="min-h-screen">
-  <header class="border-b border-[#332E28] bg-[#1F1C18]">
+  <a href="#main-content" class="skip-link">Pular para o conteúdo principal</a>
+  <header class="border-b border-b-a11y bg-[#1F1C18]">
     <div class="mx-auto max-w-6xl px-4 py-8 sm:px-6 sm:py-12">
       <div class="flex flex-col gap-8 sm:flex-row sm:items-center sm:justify-between">
         <div class="max-w-2xl">
@@ -101,7 +175,7 @@
     </div>
   </header>
 
-  <main class="mx-auto max-w-6xl px-4 py-8 sm:px-6 sm:py-12">
+  <main id="main-content" class="mx-auto max-w-6xl px-4 py-8 sm:px-6 sm:py-12">
     <section aria-labelledby="menu-title">
       <div class="mb-5 flex items-end justify-between gap-4">
         <div>
@@ -130,6 +204,7 @@
         <div class="rounded-2xl border border-[#332E28] bg-[#1F1C18] p-5 sm:p-6">
           <h3 class="font-display text-xl font-bold text-[#FAF7F2]">Carrinho <span id="cart-count" aria-live="polite" class="text-base font-medium text-[#A8A29E]">(0 itens)</span></h3>
           <div id="cart-items" class="mt-4"></div>
+          <div aria-live="polite" class="sr-only" id="cart-announcer"></div>
           <div class="mt-5 border-t border-[#332E28] pt-4">
             <div class="flex justify-between text-sm text-[#A8A29E]"><span>Subtotal</span><span id="subtotal" class="font-semibold text-[#FAF7F2]">R$ 0,00</span></div>
             <div id="delivery-fee-row" class="mt-2 hidden justify-between text-sm text-[#A8A29E]"><span>Taxa de entrega</span><span id="delivery-fee" class="font-semibold text-[#FAF7F2]">R$ 5,00</span></div>
@@ -137,13 +212,13 @@
           </div>
         </div>
 
-        <form id="order-form" class="rounded-2xl border border-[#332E28] bg-[#1F1C18] p-5 sm:p-6">
+        <form id="order-form" aria-label="Formulário de finalização de pedido" class="rounded-2xl border border-b-a11y bg-[#1F1C18] p-5 sm:p-6">
           <fieldset>
             <legend class="font-display text-xl font-bold text-[#FAF7F2]">Onde você está?</legend>
             <div class="mt-3 grid grid-cols-2 gap-3">
-              <label class="cursor-pointer">
-                <input class="peer sr-only" type="radio" name="fulfillment" value="pickup" checked>
-                <span class="flex min-h-14 items-center justify-center gap-2 rounded-xl border border-[#332E28] bg-[#141210] px-3 text-center text-sm font-bold text-[#A8A29E] transition-all peer-checked:border-[#FCA311] peer-checked:bg-[#FCA311] peer-checked:text-[#141210] peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-[#FCA311]">
+              <label class="cursor-pointer" for="fulfillment-pickup">
+                <input id="fulfillment-pickup" class="peer sr-only" type="radio" name="fulfillment" value="pickup" checked aria-controls="pickup-field address-field" aria-expanded="true">
+                <span class="flex min-h-14 items-center justify-center gap-2 rounded-xl border border-b-a11y bg-[#141210] px-3 text-center text-sm font-bold text-[#A8A29E] transition-all peer-checked:border-[#FCA311] peer-checked:bg-[#FCA311] peer-checked:text-[#141210] peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-[#FCA311]">
                   <svg aria-hidden="true" class="h-4 w-4 shrink-0 text-[#FCA311]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                     <path d="M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0Z"></path>
                     <circle cx="12" cy="10" r="2.5"></circle>
@@ -151,9 +226,9 @@
                   <span>Estou na Praça (Retirada / Mesa)</span>
                 </span>
               </label>
-              <label class="cursor-pointer">
-                <input class="peer sr-only" type="radio" name="fulfillment" value="delivery">
-                <span class="flex min-h-14 items-center justify-center gap-2 rounded-xl border border-[#332E28] bg-[#141210] px-3 text-center text-sm font-bold text-[#A8A29E] transition-all peer-checked:border-[#FCA311] peer-checked:bg-[#FCA311] peer-checked:text-[#141210] peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-[#FCA311]">
+              <label class="cursor-pointer" for="fulfillment-delivery">
+                <input id="fulfillment-delivery" class="peer sr-only" type="radio" name="fulfillment" value="delivery" aria-controls="pickup-field address-field" aria-expanded="false">
+                <span class="flex min-h-14 items-center justify-center gap-2 rounded-xl border border-b-a11y bg-[#141210] px-3 text-center text-sm font-bold text-[#A8A29E] transition-all peer-checked:border-[#FCA311] peer-checked:bg-[#FCA311] peer-checked:text-[#141210] peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-[#FCA311]">
                   <svg aria-hidden="true" class="h-4 w-4 shrink-0 text-[#FCA311]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                     <path d="m3 10 9-7 9 7M5 9v11h14V9M9 20v-6h6v6"></path>
                   </svg>
@@ -164,15 +239,12 @@
           </fieldset>
 
           <div class="mt-5 grid gap-4 sm:grid-cols-2">
-            <label class="block text-sm font-semibold text-[#FAF7F2]">Seu nome
-              <input name="customerName" autocomplete="name" required maxlength="60" class="mt-1.5 min-h-12 w-full rounded-lg border border-[#332E28] bg-[#141210] px-3 text-base font-normal text-[#FAF7F2] outline-none focus:border-[#FCA311] focus:ring-1 focus:ring-[#FCA311]" placeholder="Como podemos te chamar?">
-            </label>
-            <label id="pickup-field" class="block text-sm font-semibold text-[#FAF7F2]">Retirada ou mesa na praça
-              <input name="pickupLocation" maxlength="100" required class="mt-1.5 min-h-12 w-full rounded-lg border border-[#332E28] bg-[#141210] px-3 text-base font-normal text-[#FAF7F2] outline-none focus:border-[#FCA311] focus:ring-1 focus:ring-[#FCA311]" placeholder="Ex.: retirar no balcão, mesa 2">
-            </label>
-            <label id="address-field" class="hidden text-sm font-semibold text-[#FAF7F2] sm:col-span-2">Endereço completo
-              <textarea name="address" rows="3" maxlength="250" class="mt-1.5 w-full rounded-lg border border-[#332E28] bg-[#141210] px-3 py-2 text-base font-normal text-[#FAF7F2] outline-none focus:border-[#FCA311] focus:ring-1 focus:ring-[#FCA311]" placeholder="Rua, número, bairro e complemento"></textarea>
-            </label>
+            <label for="customer-name" class="block text-sm font-semibold text-[#FAF7F2]">Seu nome</label>
+              <input id="customer-name" name="customerName" autocomplete="name" required maxlength="60" aria-describedby="customer-name-hint" class="mt-1.5 min-h-12 w-full rounded-lg border border-b-a11y bg-[#141210] px-3 text-base font-normal text-[#FAF7F2] outline-none focus:border-[#FCA311] focus:ring-1 focus:ring-[#FCA311]" placeholder="Como podemos te chamar?">
+            <label id="pickup-field" for="pickup-location" class="block text-sm font-semibold text-[#FAF7F2]">Retirada ou mesa na praça</label>
+              <input id="pickup-location" name="pickupLocation" maxlength="100" required class="mt-1.5 min-h-12 w-full rounded-lg border border-b-a11y bg-[#141210] px-3 text-base font-normal text-[#FAF7F2] outline-none focus:border-[#FCA311] focus:ring-1 focus:ring-[#FCA311]" placeholder="Ex.: retirar no balcão, mesa 2">
+            <label id="address-field" for="address-input" class="hidden text-sm font-semibold text-[#FAF7F2] sm:col-span-2">Endereço completo</label>
+              <textarea id="address-input" name="address" rows="3" maxlength="250" class="mt-1.5 w-full rounded-lg border border-b-a11y bg-[#141210] px-3 py-2 text-base font-normal text-[#FAF7F2] outline-none focus:border-[#FCA311] focus:ring-1 focus:ring-[#FCA311]" placeholder="Rua, número, bairro e complemento"></textarea>
           </div>
 
           <fieldset class="mt-5">
@@ -192,9 +264,8 @@
               </label>
             </div>
           </fieldset>
-          <label id="change-field" class="mt-4 hidden text-sm font-semibold text-[#FAF7F2]">Precisa de troco para quanto?
-            <input name="changeFor" inputmode="decimal" maxlength="20" class="mt-1.5 min-h-12 w-full rounded-lg border border-[#332E28] bg-[#141210] px-3 text-base font-normal text-[#FAF7F2] outline-none focus:border-[#FCA311] focus:ring-1 focus:ring-[#FCA311]" placeholder="Ex.: R$ 50,00">
-          </label>
+          <label id="change-field" for="change-for" class="mt-4 hidden text-sm font-semibold text-[#FAF7F2]">Precisa de troco para quanto?</label>
+            <input id="change-for" name="changeFor" inputmode="decimal" maxlength="20" class="mt-1.5 min-h-12 w-full rounded-lg border border-b-a11y bg-[#141210] px-3 text-base font-normal text-[#FAF7F2] outline-none focus:border-[#FCA311] focus:ring-1 focus:ring-[#FCA311]" placeholder="Ex.: R$ 50,00">
           <button type="submit" class="mt-6 flex min-h-16 w-full items-center justify-center gap-3 rounded-xl border border-[#332E28] bg-[#2A9D8F] px-4 text-center text-base font-bold text-[#FAF7F2] transition-all hover:bg-[#24897D] active:scale-[0.99]">
             <svg aria-hidden="true" class="h-7 w-7 shrink-0" viewBox="0 0 24 24" fill="currentColor">
               <path d="M20.52 3.48A11.82 11.82 0 0 0 12.08 0C5.55 0 .23 5.32.23 11.85c0 2.09.55 4.13 1.59 5.92L.12 24l6.39-1.67a11.8 11.8 0 0 0 5.56 1.42h.01c6.53 0 11.85-5.32 11.85-11.85a11.8 11.8 0 0 0-3.41-8.42ZM12.08 21.74a9.86 9.86 0 0 1-5.03-1.38l-.36-.21-3.79.99 1.01-3.69-.23-.38a9.86 9.86 0 0 1-1.51-5.22c0-5.47 4.45-9.92 9.92-9.92a9.86 9.86 0 0 1 7.02 2.91 9.86 9.86 0 0 1 2.9 7.01c0 5.47-4.45 9.92-9.92 9.92Zm5.44-7.42c-.3-.15-1.77-.87-2.04-.97-.27-.1-.47-.15-.67.15-.2.3-.77.97-.94 1.17-.17.2-.35.22-.65.07-.3-.15-1.27-.47-2.42-1.5-.9-.8-1.5-1.78-1.67-2.08-.17-.3-.02-.46.13-.61.14-.13.3-.35.45-.52.15-.17.2-.3.3-.5.1-.2.05-.37-.02-.52-.08-.15-.67-1.62-.92-2.22-.24-.58-.48-.5-.67-.51h-.57c-.2 0-.52.07-.79.37-.27.3-1.04 1.02-1.04 2.48 0 1.47 1.07 2.89 1.22 3.09.15.2 2.11 3.22 5.11 4.51.71.31 1.27.49 1.7.63.71.23 1.36.2 1.87.12.57-.08 1.77-.72 2.02-1.42.25-.7.25-1.3.17-1.42-.07-.12-.27-.2-.57-.35Z"/>
@@ -225,8 +296,8 @@
     </div>
   </aside>
 
-  <dialog id="product-modal" aria-labelledby="modal-title" class="w-[calc(100%-2rem)] max-w-lg rounded-2xl border border-[#332E28] bg-[#1F1C18] p-0 text-[#FAF7F2] shadow-[0_24px_80px_rgba(0,0,0,0.55)] backdrop:bg-black/80">
-    <form id="customize-form">
+  <dialog id="product-modal" aria-labelledby="modal-title" aria-modal="true" class="w-[calc(100%-2rem)] max-w-lg rounded-2xl border border-b-a11y bg-[#1F1C18] p-0 text-[#FAF7F2] shadow-[0_24px_80px_rgba(0,0,0,0.55)] backdrop:bg-black/80">
+    <form id="customize-form" aria-label="Personalizar item do cardápio">
       <img id="modal-image" src="https://images.unsplash.com/photo-1568901346375-23c9450c58cd?auto=format&amp;fit=crop&amp;w=800&amp;q=80" alt="Hambúrguer do Lanches Do Nezão" class="h-48 w-full rounded-t-2xl object-cover" onerror="this.onerror=null;this.src='https://images.unsplash.com/photo-1555939594-58d7cb561ad1?auto=format&amp;fit=crop&amp;w=800&amp;q=80';">
       <div class="flex items-start justify-between gap-4 border-b border-[#332E28] px-5 py-4">
         <div>
@@ -253,12 +324,10 @@
             <input name="customFlavor" maxlength="80" class="mt-1.5 min-h-12 w-full rounded-lg border border-[#332E28] bg-[#141210] px-3 text-base font-normal text-[#FAF7F2] outline-none focus:border-[#FCA311] focus:ring-1 focus:ring-[#FCA311]" placeholder="Digite o sabor desejado">
           </label>
         </fieldset>
-        <label class="mt-5 block text-sm font-semibold text-[#FAF7F2]">Observação do pedido <span class="font-normal text-[#A8A29E]">(opcional)</span>
-          <textarea id="order-notes" name="notes" rows="3" maxlength="180" class="mt-1.5 w-full rounded-lg border border-[#332E28] bg-[#141210] px-3 py-2 text-base font-normal text-[#FAF7F2] outline-none focus:border-[#FCA311] focus:ring-1 focus:ring-[#FCA311]" placeholder="Ex.: sem cebola, bem passado..."></textarea>
-        </label>
-        <label class="mt-4 block text-sm font-semibold text-[#FAF7F2]">Quantidade
-          <input name="quantity" type="number" min="1" max="20" value="1" required class="mt-1.5 min-h-12 w-28 rounded-lg border border-[#332E28] bg-[#141210] px-3 text-base text-[#FAF7F2] outline-none focus:border-[#FCA311] focus:ring-1 focus:ring-[#FCA311]">
-        </label>
+        <label for="order-notes" class="mt-5 block text-sm font-semibold text-[#FAF7F2]">Observação do pedido <span class="font-normal text-[#A8A29E]">(opcional)</span></label>
+          <textarea id="order-notes" name="notes" rows="3" maxlength="180" class="mt-1.5 w-full rounded-lg border border-b-a11y bg-[#141210] px-3 py-2 text-base font-normal text-[#FAF7F2] outline-none focus:border-[#FCA311] focus:ring-1 focus:ring-[#FCA311]" placeholder="Ex.: sem cebola, bem passado..."></textarea>
+        <label for="modal-quantity" class="mt-4 block text-sm font-semibold text-[#FAF7F2]">Quantidade</label>
+          <input id="modal-quantity" name="quantity" type="number" min="1" max="20" value="1" required class="mt-1.5 min-h-12 w-28 rounded-lg border border-b-a11y bg-[#141210] px-3 text-base text-[#FAF7F2] outline-none focus:border-[#FCA311] focus:ring-1 focus:ring-[#FCA311]">
       </div>
       <div class="border-t border-[#332E28] bg-[#141210] p-5">
         <button id="add-to-cart" type="submit" class="min-h-14 w-full rounded-xl border border-[#332E28] bg-[#E63946] px-4 font-display text-base font-bold text-[#FAF7F2] transition-all hover:bg-[#C92F3B] active:scale-[0.99]">Adicionar · <span id="modal-total">R$ 0,00</span></button>
@@ -266,7 +335,7 @@
     </form>
   </dialog>
 
-  <dialog id="stock-manager-modal" aria-labelledby="stock-manager-title" class="w-[calc(100%-2rem)] max-w-lg rounded-2xl border border-[#332E28] bg-[#1F1C18] p-0 text-[#FAF7F2] shadow-[0_24px_80px_rgba(0,0,0,0.55)] backdrop:bg-black/80">
+  <dialog id="stock-manager-modal" aria-labelledby="stock-manager-title" aria-modal="true" class="w-[calc(100%-2rem)] max-w-lg rounded-2xl border border-b-a11y bg-[#1F1C18] p-0 text-[#FAF7F2] shadow-[0_24px_80px_rgba(0,0,0,0.55)] backdrop:bg-black/80">
     <div class="flex items-start justify-between gap-4 border-b border-[#332E28] px-5 py-4">
       <div>
         <p class="text-xs font-bold uppercase tracking-widest text-[#FCA311]">Controle de estoque</p>
@@ -275,7 +344,7 @@
       <button id="close-stock-manager" type="button" aria-label="Fechar gerenciamento de estoque" class="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-[#332E28] bg-[#141210] text-xl font-bold text-[#FAF7F2] hover:border-[#FCA311] hover:text-[#FCA311]">×</button>
     </div>
     <div class="max-h-[70vh] overflow-y-auto px-5 py-4">
-      <form id="manager-access-form">
+      <form id="manager-access-form" aria-label="Login do gerente para controle de estoque">
         <p class="text-sm text-[#A8A29E]">Entre com a conta de gerente do Firebase para alterar a disponibilidade dos itens e sabores.</p>
         <label for="manager-email" class="mt-4 block text-sm font-semibold text-[#FAF7F2]">E-mail</label>
         <input id="manager-email" name="email" type="email" autocomplete="username" required class="mt-1.5 min-h-12 w-full rounded-lg border border-[#332E28] bg-[#141210] px-3 text-base text-[#FAF7F2] outline-none focus:border-[#FCA311] focus:ring-1 focus:ring-[#FCA311]">
@@ -287,7 +356,7 @@
       <section id="stock-manager-panel" class="hidden" aria-label="Disponibilidade do cardápio">
         <p class="mb-4 text-sm text-[#A8A29E]">Toque no controle para marcar itens e sabores como disponíveis ou esgotados. As alterações são salvas no Firebase.</p>
         <div id="stock-manager-list" class="space-y-6"></div>
-        <button id="lock-stock-manager" type="button" class="mt-5 min-h-11 rounded-lg border border-[#332E28] bg-[#141210] px-4 text-sm font-bold text-[#A8A29E] transition-colors hover:border-[#FCA311] hover:text-[#FCA311]">Bloquear painel</button>
+        <button id="lock-stock-manager" type="button" aria-label="Bloquear painel de controle de estoque" class="mt-5 min-h-11 rounded-lg border border-b-a11y bg-[#141210] px-4 text-sm font-bold text-[#A8A29E] transition-colors hover:border-[#FCA311] hover:text-[#FCA311]">Bloquear painel</button>
       </section>
     </div>
   </dialog>

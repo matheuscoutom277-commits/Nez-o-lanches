@@ -63,6 +63,7 @@ const mobileCartBar = document.querySelector("#mobile-cart-bar");
 const cart = [];
 let selectedCategory = "Todos";
 let selectedProduct = null;
+let modalTriggerElement = null; // Elemento que abriu o modal (para devolver o foco)
 let stockRefreshInProgress = false;
 let stockSaveInProgress = false;
 let stockRevision = 0;
@@ -285,7 +286,7 @@ function renderProducts() {
     addButton.textContent = available ? "Personalizar +" : "Esgotado hoje";
     addButton.disabled = !available;
     addButton.setAttribute("aria-label", available ? `Personalizar e adicionar ${product.name}` : `${product.name}: esgotado hoje`);
-    if (available) addButton.addEventListener("click", () => openProductModal(product));
+    if (available) addButton.addEventListener("click", (event) => openProductModal(product, event.currentTarget));
     bottom.append(price, addButton);
     content.append(title, description, bottom);
     card.append(imageContainer, content);
@@ -293,8 +294,9 @@ function renderProducts() {
   });
 }
 
-function openProductModal(product) {
+function openProductModal(product, triggerElement) {
   if (!ITEM_AVAILABILITY[product.id]) return;
+  modalTriggerElement = triggerElement || null;
   selectedProduct = product;
   const modalImage = document.querySelector("#modal-image");
   modalImage.src = product.imagem;
@@ -317,7 +319,7 @@ function openProductModal(product) {
     renderDrinkFlavors(product.id);
   } else {
     EXTRAS.forEach((extra, index) => {
-      const label = makeElement("label", "flex min-h-12 cursor-pointer items-center justify-between gap-3 rounded-lg border border-[#332E28] bg-[#141210] px-3 py-2 transition-colors hover:border-[#FCA311]");
+      const label = makeElement("label", "flex min-h-12 cursor-pointer items-center justify-between gap-3 rounded-lg border border-b-a11y bg-[#141210] px-3 py-2 transition-colors hover:border-[#FCA311]");
       const text = makeElement("span", "text-sm font-semibold text-[#FAF7F2]", extra.name);
       const price = makeElement("span", "ml-auto text-sm font-bold text-[#FCA311]", extra.price === 0 ? "Grátis" : `+ ${money.format(extra.price)}`);
       const checkbox = document.createElement("input");
@@ -335,8 +337,22 @@ function openProductModal(product) {
   updateCustomFlavorField();
   customizeForm.elements.quantity.value = "1";
   updateModalTotal();
+
+  // Remove listeners anteriores de close para evitar duplicação
+  const onModalClose = () => {
+    if (modalTriggerElement) {
+      modalTriggerElement.focus();
+      modalTriggerElement = null;
+    }
+    modal.removeEventListener("close", onModalClose);
+  };
+  modal.addEventListener("close", onModalClose, { once: true });
+
   modal.showModal();
-  document.querySelector("#close-modal").focus();
+  // Move o foco para o título do modal ( anunciante para leitores de tela )
+  const modalTitle = document.querySelector("#modal-title");
+  modalTitle.setAttribute("tabindex", "-1");
+  modalTitle.focus();
 }
 
 function renderDrinkFlavors(productId) {
@@ -498,7 +514,7 @@ function renderCart() {
     cartItemsElement.append(makeElement("p", "rounded-lg bg-[#141210] px-3 py-4 text-sm text-[#A8A29E]", "Seu carrinho está vazio. Escolha algo gostoso no cardápio!"));
   } else {
     cart.forEach((item, index) => {
-      const row = makeElement("div", "flex flex-col gap-3 border-b border-[#332E28] py-4 sm:flex-row sm:items-start sm:justify-between");
+      const row = makeElement("div", "flex flex-col gap-3 border-b border-b-a11y py-4 sm:flex-row sm:items-start sm:justify-between");
       const details = makeElement("div", "min-w-0 flex-1");
       const heading = makeElement("p", "font-display font-bold text-[#FAF7F2]", `${item.quantity}× ${item.product.name}`);
       const extras = item.extras.length
@@ -513,14 +529,14 @@ function renderCart() {
       const controls = makeElement("div", "flex shrink-0 items-center justify-between gap-3 sm:justify-end");
       controls.append(makeElement("span", "text-sm font-bold text-[#FCA311]", money.format(unitPrice * item.quantity)));
 
-      const quantityControls = makeElement("div", "flex items-center overflow-hidden rounded-lg border border-[#332E28] bg-[#141210]");
+      const quantityControls = makeElement("div", "flex items-center overflow-hidden rounded-lg border border-b-a11y bg-[#141210]");
       const decrease = makeElement("button", "h-10 w-10 text-lg font-bold text-[#FAF7F2] transition-colors hover:bg-[#FCA311] hover:text-[#141210] active:bg-[#FCA311]");
       decrease.type = "button";
       decrease.textContent = "−";
       decrease.setAttribute("aria-label", `Diminuir quantidade de ${item.product.name}`);
       decrease.addEventListener("click", () => updateCartQuantity(index, -1));
       const quantity = makeElement("span", "min-w-9 text-center text-sm font-bold text-[#FAF7F2]", String(item.quantity));
-      const increase = makeElement("button", "h-10 w-10 border-l border-[#332E28] text-lg font-bold text-[#FAF7F2] transition-colors hover:bg-[#FCA311] hover:text-[#141210] active:bg-[#FCA311]");
+      const increase = makeElement("button", "h-10 w-10 border-l border-b-a11y text-lg font-bold text-[#FAF7F2] transition-colors hover:bg-[#FCA311] hover:text-[#141210] active:bg-[#FCA311]");
       increase.type = "button";
       increase.textContent = "+";
       increase.setAttribute("aria-label", `Aumentar quantidade de ${item.product.name}`);
@@ -528,7 +544,7 @@ function renderCart() {
       quantityControls.append(decrease, quantity, increase);
       controls.append(quantityControls);
 
-      const remove = makeElement("button", "min-h-10 rounded-lg border border-[#332E28] bg-[#E63946] px-3 text-sm font-bold text-[#FAF7F2] transition-all hover:bg-[#C92F3B] active:scale-[0.98]");
+      const remove = makeElement("button", "min-h-10 rounded-lg border border-b-a11y bg-[#E63946] px-3 text-sm font-bold text-[#FAF7F2] transition-all hover:bg-[#C92F3B] active:scale-[0.98]");
       remove.type = "button";
       remove.textContent = "Remover";
       remove.setAttribute("aria-label", `Remover ${item.product.name} do carrinho`);
@@ -550,18 +566,33 @@ function renderCart() {
   document.querySelector("#mobile-cart-total").textContent = money.format(total);
 }
 
+// Anuncia mudanças no carrinho para leitores de tela (WCAG 4.1.2)
+function announceCart(message) {
+  const announcer = document.querySelector("#cart-announcer");
+  if (announcer) {
+    announcer.textContent = "";
+    setTimeout(() => { announcer.textContent = message; }, 50);
+  }
+}
+
 function updateCartQuantity(index, change) {
   const item = cart[index];
   if (!item) return;
   item.quantity += change;
   if (item.quantity <= 0) {
     cart.splice(index, 1);
+    announceCart(`${item.product.name} removido do carrinho.`);
+  } else {
+    announceCart(`Quantidade de ${item.product.name} alterada para ${item.quantity}.`);
   }
   renderCart();
 }
 
 function removeCartItem(index) {
+  const item = cart[index];
+  if (!item) return;
   cart.splice(index, 1);
+  announceCart(`${item.product.name} removido do carrinho.`);
   renderCart();
 }
 
@@ -573,6 +604,13 @@ function updateFulfillmentFields() {
   addressField.classList.toggle("hidden", !isDelivery);
   document.querySelector('[name="pickupLocation"]').required = !isDelivery;
   document.querySelector('[name="address"]').required = isDelivery;
+
+  // Sincroniza aria-expanded para leitores de tela (WCAG 4.1.2)
+  const pickupRadio = document.querySelector("#fulfillment-pickup");
+  const deliveryRadio = document.querySelector("#fulfillment-delivery");
+  if (pickupRadio) pickupRadio.setAttribute("aria-expanded", String(!isDelivery));
+  if (deliveryRadio) deliveryRadio.setAttribute("aria-expanded", String(isDelivery));
+
   renderCart();
 }
 
@@ -656,6 +694,7 @@ customizeForm.addEventListener("submit", (event) => {
     notes: customizeForm.elements.notes.value.trim(),
     quantity
   });
+  announceCart(`${quantity}× ${selectedProduct.name} adicionado ao carrinho.`);
   modal.close();
   renderCart();
   document.querySelector("#order-section").scrollIntoView({ behavior: "smooth", block: "start" });
@@ -669,12 +708,25 @@ const stockManagerModal = document.querySelector("#stock-manager-modal");
 const managerAccessForm = document.querySelector("#manager-access-form");
 const stockManagerPanel = document.querySelector("#stock-manager-panel");
 const stockManagerButton = document.querySelector("#open-stock-manager");
-stockManagerButton.addEventListener("click", () => {
+let stockManagerTriggerElement = null;
+
+stockManagerButton.addEventListener("click", (event) => {
+  stockManagerTriggerElement = event.currentTarget;
   firebaseIdToken = "";
   managerAccessForm.reset();
   managerAccessForm.classList.remove("hidden");
   stockManagerPanel.classList.add("hidden");
   document.querySelector("#manager-login-error").classList.add("hidden");
+
+  const onStockModalClose = () => {
+    if (stockManagerTriggerElement) {
+      stockManagerTriggerElement.focus();
+      stockManagerTriggerElement = null;
+    }
+    stockManagerModal.removeEventListener("close", onStockModalClose);
+  };
+  stockManagerModal.addEventListener("close", onStockModalClose, { once: true });
+
   stockManagerModal.showModal();
   document.querySelector("#manager-email").focus();
 });
@@ -769,6 +821,14 @@ stockManagerModal.addEventListener("close", () => {
 menuSearch.addEventListener("input", renderProducts);
 document.querySelectorAll('input[name="fulfillment"]').forEach((input) => input.addEventListener("change", updateFulfillmentFields));
 document.querySelectorAll('input[name="payment"]').forEach((input) => input.addEventListener("change", updatePaymentFields));
+// Limpa estados de erro de validação ao digitar nos campos do pedido
+document.querySelectorAll("#order-form input, #order-form textarea, #order-form select").forEach((field) => {
+  field.addEventListener("input", () => {
+    field.setAttribute("aria-invalid", "false");
+    field.removeAttribute("aria-describedby");
+  });
+});
+
 document.querySelector("#order-form").addEventListener("submit", (event) => {
   event.preventDefault();
   const form = event.currentTarget;
@@ -777,7 +837,17 @@ document.querySelector("#order-form").addEventListener("submit", (event) => {
     window.alert("Seu carrinho está vazio. Adicione pelo menos um item antes de enviar o pedido.");
     return;
   }
-  if (!form.reportValidity()) return;
+  if (!form.reportValidity()) {
+    // Marca campos inválidos para leitores de tela e foca o primeiro
+    const invalidFields = Array.from(form.elements).filter((el) => el.tagName && !el.checkValidity && el.checkValidity && !el.checkValidity());
+    invalidFields.forEach((field) => {
+      field.setAttribute("aria-invalid", "true");
+    });
+    if (invalidFields.length > 0) {
+      invalidFields[0].focus();
+    }
+    return;
+  }
   const url = `https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent(buildOrderMessage(form))}`;
   window.open(url, "_blank", "noopener,noreferrer");
 });
