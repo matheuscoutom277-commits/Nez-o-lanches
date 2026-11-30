@@ -10,7 +10,7 @@ const FIREBASE_AUTH_URL = `https://identitytoolkit.googleapis.com/v1/accounts:si
 const FALLBACK_IMAGE = "https://images.unsplash.com/photo-1568901346375-23c9450c58cd?auto=format&fit=crop&w=800&q=80";
 const CATEGORIES = ["Todos", "Lanches", "Pastéis", "Porções", "Bebidas"];
 const EXTRAS = [
-  { name: "Catupiry", price: 3 },
+  { name: "Requeijão Cremoso", price: 3 },
   { name: "Bacon", price: 4 },
   { name: "Cheddar", price: 3 },
   { name: "Maionese Caseira Extra", price: 0 }
@@ -19,7 +19,7 @@ const DRINK_FLAVORS = {
   "refri-lata": [
     { nome: "Coca-Cola Normal", disponivel: true },
     { nome: "Coca-Cola Zero", disponivel: true },
-    { nome: "Guaraná Antártica", disponivel: true },
+    { nome: "Guaraná Antarctica", disponivel: true },
     { nome: "Fanta Laranja", disponivel: false },
     { nome: "Sprite", disponivel: true }
   ],
@@ -94,7 +94,7 @@ function applyStockAvailability(stock) {
       if (!isRecord(savedFlavors)) throw new TypeError(`Formato de sabores inválido para ${productId}.`);
       flavors.forEach((flavor) => {
         const savedStatus = savedFlavors[flavor.nome]
-          ?? (flavor.nome === "Guaraná Antártica" ? savedFlavors["Guaraná Antarctica"] : undefined);
+          ?? (flavor.nome === "Guaraná Antarctica" ? savedFlavors["Guaraná Antártica"] : undefined);
         if (typeof savedStatus === "boolean") {
           flavor.disponivel = savedStatus;
         }
@@ -839,7 +839,7 @@ document.querySelector("#order-form").addEventListener("submit", (event) => {
   }
   if (!form.reportValidity()) {
     // Marca campos inválidos para leitores de tela e foca o primeiro
-    const invalidFields = Array.from(form.elements).filter((el) => el.tagName && !el.checkValidity && el.checkValidity && !el.checkValidity());
+    const invalidFields = Array.from(form.elements).filter((el) => typeof el.checkValidity === "function" && !el.checkValidity());
     invalidFields.forEach((field) => {
       field.setAttribute("aria-invalid", "true");
     });
