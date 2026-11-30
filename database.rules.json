@@ -1,8 +1,18 @@
 {
   "rules": {
     "estoque": {
-      ".read": true,
-      ".write": "auth != null && auth.uid === 'VUzCR0MMGyZkoJo7tzV6UJARgcF3'"
+      ".read": "auth != null",
+      ".write": "auth != null",
+      "$item": {
+        ".validate": "newData.isBoolean()"
+      }
+    },
+    "pedidos": {
+      ".read": "auth != null",
+      ".write": "auth != null",
+      "$pedido": {
+        ".validate": "newData.hasChildren(['cliente', 'total', 'status'])"
+      }
     }
   }
 }
